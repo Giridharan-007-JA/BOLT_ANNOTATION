@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BoltVision — Detect</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080c14; --sidebar: #0b1120; --surface: #0e1520;
+    --surface2: #121c2d; --border: #1e2d45;
+    --accent: #00d4ff; --accent2: #ff6b35;
+    --green: #00ff88; --red: #ff4757;
+    --text: #e2eaf7; --muted: #4a6080;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg); color:var(--text); font-family:'DM Mono',monospace; min-height:100vh; display:flex; flex-direction:column; }
+  body::before { content:''; position:fixed; inset:0; background-image:radial-gradient(circle,rgba(30,45,69,0.5) 1px,transparent 1px); background-size:24px 24px; pointer-events:none; z-index:0; }
+
+  .topbar { height:52px; background:var(--sidebar); border-bottom:1px solid var(--border); display:flex; align-items:center; padding:0 24px; gap:16px; position:sticky; top:0; z-index:10; }
+  .logo { font-family:'Syne',sans-serif; font-weight:800; font-size:1rem; background:linear-gradient(135deg,var(--accent),#fff); -webkit-background-clip:text; -webkit-text-fill-color:transparent; display:flex; align-items:center; gap:8px; }
+  .logo span { -webkit-text-fill-color:var(--text); }
+  .sep { width:1px; height:28px; background:var(--border); }
+  .page-title { font-size:0.73rem; color:var(--muted); letter-spacing:2px; text-transform:uppercase; }
+  .topbar-right { margin-left:auto; }
+  .btn { display:inline-flex; align-items:center; gap:6px; padding:7px 14px; border-radius:8px; border:none; cursor:pointer; font-family:'DM Mono',monospace; font-size:0.72rem; letter-spacing:0.5px; transition:all 0.2s; font-weight:500; }
+  .btn-ghost { background:transparent; color:var(--muted); border:1px solid var(--border); }
+  .btn-ghost:hover { color:var(--text); background:var(--surface2); }
+
+  .content { flex:1; display:flex; max-width:1200px; margin:0 auto; width:100%; padding:32px 24px; gap:28px; align-items:flex-start; position:relative; z-index:1; }
+
+  /* LEFT */
+  .left { flex:1; display:flex; flex-direction:column; gap:18px; }
+  .panel { background:var(--sidebar); border:1px solid var(--border); border-radius:14px; overflow:hidden; }
+  .panel-head { padding:13px 18px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:10px; }
+  .panel-num { color:var(--accent); font-size:1rem; }
+  .panel-title { font-family:'Syne',sans-serif; font-size:0.84rem; font-weight:700; }
+  .panel-body { padding:16px; }
+
+  /* selects */
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .field-label { font-size:0.62rem; letter-spacing:1.5px; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
+  .select-field {
+    width:100%; background:var(--surface2); border:1px solid var(--border);
+    border-radius:8px; color:var(--text); font-family:'DM Mono',monospace;
+    font-size:0.75rem; padding:9px 12px; outline:none; cursor:pointer;
+    transition:border-color 0.2s; appearance:none;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%234a6080' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+    background-repeat:no-repeat; background-position:right 12px center;
+  }
+  .select-field:focus { border-color:var(--accent); }
+
+  /* info bar */
+  .info-bar {
+    display:none; margin-top:10px;
+    background:rgba(0,212,255,0.06); border:1px solid rgba(0,212,255,0.18);
+    border-radius:8px; padding:10px 14px;
+    align-items:center; gap:14px; font-size:0.72rem;
+  }
+  .info-bar.show { display:flex; }
+  .info-pill { background:rgba(0,212,255,0.12); color:var(--accent); border:1px solid rgba(0,212,255,0.25); border-radius:20px; padding:2px 10px; font-size:0.67rem; }
+
+  /* model legend */
+  .model-legend {
+    display:none; margin-top:10px; gap:8px; flex-wrap:wrap;
+    background:rgba(0,212,255,0.03); border:1px solid var(--border);
+    border-radius:8px; padding:10px 14px;
+  }
+  .model-legend.show { display:flex; }
+  .legend-item { display:flex; align-items:center; gap:6px; font-size:0.65rem; color:var(--muted); }
+  .legend-dot { width:10px; height:10px; border-radius:2px; flex-shrink:0; }
+
+  /* upload zone */
+  .upload-zone {
+    border:2px dashed var(--border); border-radius:10px; padding:28px;
+    text-align:center; cursor:pointer; transition:all 0.3s; position:relative;
+  }
+  .upload-zone:hover, .upload-zone.over { border-color:var(--accent); background:rgba(0,212,255,0.03); }
+  .upload-zone input { position:absolute; inset:0; opacity:0; cursor:pointer; }
+  .upload-icon { font-size:2rem; margin-bottom:8px; }
+  .upload-hint { font-size:0.75rem; color:var(--muted); }
+  .upload-hint strong { color:var(--accent); }
+
+  /* canvas result area */
+  .canvas-wrap {
+    display:none; position:relative; border-radius:10px; overflow:hidden;
+    border:1px solid var(--border); background:#000;
+  }
+  .canvas-wrap.show { display:block; }
+  .canvas-wrap canvas { display:block; width:100%; }
+  .canvas-change {
+    position:absolute; top:10px; right:10px;
+    background:rgba(8,12,20,0.85); border:1px solid var(--border);
+    border-radius:6px; padding:5px 10px; font-size:0.65rem;
+    color:var(--muted); cursor:pointer; transition:color 0.2s;
+  }
+  .canvas-change:hover { color:var(--text); }
+
+  .detect-btn {
+    width:100%; padding:14px;
+    background:linear-gradient(135deg,var(--accent),#0099cc);
+    color:#000; font-weight:700; font-family:'Syne',sans-serif;
+    font-size:0.95rem; letter-spacing:1px; border:none; border-radius:10px;
+    cursor:pointer; display:flex; align-items:center; justify-content:center;
+    gap:8px; transition:all 0.2s; box-shadow:0 0 24px rgba(0,212,255,0.2);
+  }
+  .detect-btn:hover:not(:disabled) { box-shadow:0 0 40px rgba(0,212,255,0.4); transform:translateY(-1px); }
+  .detect-btn:disabled { opacity:0.45; cursor:not-allowed; }
+
+  /* RIGHT */
+  .right { width:300px; flex-shrink:0; display:flex; flex-direction:column; gap:18px; }
+
+  .result-card {
+    background:var(--sidebar); border:1px solid var(--border); border-radius:14px;
+    padding:24px; text-align:center; min-height:190px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:10px; transition:all 0.4s;
+  }
+  .result-card.ok { border-color:rgba(0,255,136,0.35); background:linear-gradient(135deg,var(--sidebar),rgba(0,255,136,0.04)); box-shadow:0 0 40px rgba(0,255,136,0.08); }
+  .result-card.fail { border-color:rgba(255,71,87,0.35); background:linear-gradient(135deg,var(--sidebar),rgba(255,71,87,0.04)); box-shadow:0 0 40px rgba(255,71,87,0.08); }
+  .r-icon { font-size:3rem; animation:pop 0.35s ease; }
+  @keyframes pop { from{transform:scale(0.4);opacity:0} to{transform:scale(1);opacity:1} }
+  .r-status { font-family:'Syne',sans-serif; font-size:1.1rem; font-weight:800; }
+  .r-status.ok { color:var(--green); }
+  .r-status.fail { color:var(--red); }
+  .r-detail { font-size:0.7rem; color:var(--muted); line-height:1.6; }
+  .r-metrics { display:flex; gap:8px; width:100%; margin-top:4px; }
+  .r-metric { flex:1; background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:10px 6px; text-align:center; }
+  .r-metric-val { font-family:'Syne',sans-serif; font-size:1.4rem; font-weight:700; }
+  .r-metric-lbl { font-size:0.58rem; color:var(--muted); margin-top:3px; letter-spacing:1px; }
+
+  .model-badge {
+    font-size:0.65rem; padding:4px 10px; border-radius:20px;
+    background:rgba(255,107,53,0.1); color:var(--accent2);
+    border:1px solid rgba(255,107,53,0.25);
+  }
+
+  /* Detection log */
+  .hist-list { display:flex; flex-direction:column; gap:6px; }
+  .hist-item { background:var(--surface2); border:1px solid var(--border); border-radius:7px; padding:9px 12px; display:flex; align-items:center; gap:8px; font-size:0.68rem; }
+  .hist-dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+  .hist-dot.ok { background:var(--green); box-shadow:0 0 5px var(--green); }
+  .hist-dot.fail { background:var(--red); box-shadow:0 0 5px var(--red); }
+  .hist-text { flex:1; color:var(--text); }
+  .hist-time { color:var(--muted); font-size:0.6rem; }
+
+  .spinner { width:20px; height:20px; border:2px solid rgba(0,0,0,0.3); border-top-color:#000; border-radius:50%; animation:spin 0.7s linear infinite; }
+  @keyframes spin { to{transform:rotate(360deg)} }
+
+  /* "all" mode highlight */
+  .all-badge {
+    display:inline-flex; align-items:center; gap:5px;
+    background:linear-gradient(135deg,rgba(0,212,255,0.12),rgba(0,153,204,0.08));
+    border:1px solid rgba(0,212,255,0.3); border-radius:20px;
+    padding:3px 10px; font-size:0.65rem; color:var(--accent);
+    margin-top:8px;
+  }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="logo"><span>⚙️</span> BoltVision</div>
+  <div class="sep"></div>
+  <span class="page-title">Bolt Detection</span>
+  <div class="topbar-right">
+    <button class="btn btn-ghost" onclick="location.href='/'">← Home</button>
+  </div>
+</div>
+
+<div class="content">
+  <div class="left">
+
+    <!-- Step 1: Machine + Model -->
+    <div class="panel">
+      <div class="panel-head"><span class="panel-num">①</span><span class="panel-title">Select Machine & Model</span></div>
+      <div class="panel-body">
+        <div class="row2">
+          <div>
+            <div class="field-label">Machine</div>
+            <select class="select-field" id="machineSelect" onchange="onMachineChange()">
+              <option value="">— Choose machine —</option>
+            </select>
+          </div>
+          <div>
+            <div class="field-label">Model Override</div>
+            <!-- Populated dynamically from /available-models -->
+            <select class="select-field" id="modelSelect" onchange="onModelChange()">
+              <option value="">— Use machine default —</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="info-bar" id="infoBar">
+          <span>⚙️</span>
+          <span id="infoName" style="font-weight:600;flex:1">—</span>
+          <span class="info-pill" id="infoCount">— bolts</span>
+          <span class="info-pill" id="infoModel" style="background:rgba(255,107,53,0.1);color:var(--accent2);border-color:rgba(255,107,53,0.25)">all</span>
+        </div>
+
+        <!-- Legend shown only in "all" mode -->
+        <div class="model-legend" id="modelLegend">
+          <div class="legend-item"><div class="legend-dot" style="background:#00d4ff"></div> model1.pt detections</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#00ff88"></div> best.pt detections</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#ff4757"></div> no_bolt (bests.pt) — MISSING</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 2: Upload -->
+    <div class="panel">
+      <div class="panel-head"><span class="panel-num">②</span><span class="panel-title">Upload Inspection Image</span></div>
+      <div class="panel-body" style="display:flex;flex-direction:column;gap:14px">
+
+        <div class="upload-zone" id="uploadZone">
+          <input type="file" id="imgInput" accept="image/*" onchange="onFileSelect(event)">
+          <div class="upload-icon">📷</div>
+          <div class="upload-hint">Drag & drop or <strong>click to browse</strong></div>
+          <div style="font-size:0.62rem;color:var(--muted);margin-top:6px">PNG · JPG · WEBP</div>
+        </div>
+
+        <div class="canvas-wrap" id="canvasWrap">
+          <canvas id="resultCanvas"></canvas>
+          <div class="canvas-change" onclick="resetImage()">✕ Change</div>
+        </div>
+
+        <button class="detect-btn" id="detectBtn" onclick="detect()" disabled>
+          🔍 Run Detection
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- RIGHT -->
+  <div class="right">
+    <div class="result-card" id="resultCard">
+      <div style="font-size:2.5rem;opacity:0.25">🎯</div>
+      <div style="font-size:0.72rem;color:var(--muted);text-align:center">Select a machine and upload an image to begin</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><span style="font-size:0.9rem">📋</span><span class="panel-title">Detection History</span></div>
+      <div class="panel-body">
+        <div class="hist-list" id="histList">
+          <div style="font-size:0.7rem;color:var(--muted);text-align:center;padding:8px">No detections yet</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let selectedFile = null;
+let loadedImage = null;
+let history = [];
+
+// Colour scheme per model source
+const SOURCE_COLORS = {
+  model1:  { fill: 'rgba(0,212,255,0.10)',  stroke: '#00d4ff', label: '#00d4ff', text: '#000' },
+  best:    { fill: 'rgba(0,255,136,0.10)',  stroke: '#00ff88', label: '#00ff88', text: '#000' },
+  bests:   { fill: 'rgba(255,71,87,0.18)',  stroke: '#ff4757', label: '#ff4757', text: '#fff' },
+  default: { fill: 'rgba(0,212,255,0.10)',  stroke: '#00d4ff', label: '#00d4ff', text: '#000' },
+};
+
+// ── Load machines + models on start ──
+function init() {
+  // Load machines
+  fetch('/machines').then(r => r.json()).then(data => {
+    const sel = document.getElementById('machineSelect');
+    data.forEach(m => {
+      const o = document.createElement('option');
+      o.value = m[1];
+      o.dataset.count = m[2];
+      o.dataset.model = m[3] || 'all';
+      o.textContent = m[1];
+      sel.appendChild(o);
+    });
+  });
+
+  // Load available models dynamically — always put "all" first
+  fetch('/available-models').then(r => r.json()).then(data => {
+    const sel = document.getElementById('modelSelect');
+    // Clear any existing options except the blank default
+    while (sel.options.length > 1) sel.remove(1);
+
+    // Add "all" option prominently
+    const allOpt = document.createElement('option');
+    allOpt.value = 'all';
+    allOpt.textContent = '🔗 all models (integrated)';
+    sel.appendChild(allOpt);
+
+    // Add individual models (skip "all" if server returned it)
+    const individuals = data.filter(m => m !== 'all');
+    individuals.forEach(m => {
+      const o = document.createElement('option');
+      o.value = m;
+      o.textContent = m + '.pt';
+      sel.appendChild(o);
+    });
+
+    // Default the dropdown to "all"
+    sel.value = 'all';
+    onModelChange();
+  });
+}
+
+function onMachineChange() {
+  const sel = document.getElementById('machineSelect');
+  const opt = sel.options[sel.selectedIndex];
+  const bar = document.getElementById('infoBar');
+  if (!sel.value) { bar.classList.remove('show'); return; }
+  bar.classList.add('show');
+  document.getElementById('infoName').textContent = sel.value;
+  document.getElementById('infoCount').textContent = (opt.dataset.count || '—') + ' bolts';
+  document.getElementById('infoModel').textContent = opt.dataset.model || 'all';
+  checkReady();
+}
+
+function onModelChange() {
+  const val = document.getElementById('modelSelect').value;
+  const legend = document.getElementById('modelLegend');
+  // Show colour legend only when "all" integrated mode is selected
+  if (val === 'all') {
+    legend.classList.add('show');
+  } else {
+    legend.classList.remove('show');
+  }
+}
+
+function onFileSelect(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  loadFile(file);
+}
+
+function loadFile(file) {
+  selectedFile = file;
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    loadedImage = img;
+    document.getElementById('uploadZone').style.display = 'none';
+    const wrap = document.getElementById('canvasWrap');
+    wrap.classList.add('show');
+    const canvas = document.getElementById('resultCanvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    checkReady();
+  };
+  img.src = url;
+}
+
+// Drag & drop
+const zone = document.getElementById('uploadZone');
+zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('over'); });
+zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+zone.addEventListener('drop', e => {
+  e.preventDefault(); zone.classList.remove('over');
+  const f = e.dataTransfer.files[0];
+  if (f && f.type.startsWith('image/')) loadFile(f);
+});
+
+function resetImage() {
+  selectedFile = null; loadedImage = null;
+  document.getElementById('canvasWrap').classList.remove('show');
+  document.getElementById('uploadZone').style.display = '';
+  document.getElementById('imgInput').value = '';
+  document.getElementById('detectBtn').disabled = true;
+}
+
+function checkReady() {
+  const machine = document.getElementById('machineSelect').value;
+  document.getElementById('detectBtn').disabled = !(machine && selectedFile);
+}
+
+// ── Draw boxes on canvas with per-source colours ──
+function drawBoxes(boxes) {
+  if (!loadedImage) return;
+  const canvas = document.getElementById('resultCanvas');
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(loadedImage, 0, 0);
+
+  const W = canvas.width, H = canvas.height;
+
+  boxes.forEach(b => {
+    const x = b.x1 * W, y = b.y1 * H;
+    const w = (b.x2 - b.x1) * W, h = (b.y2 - b.y1) * H;
+
+    // Pick colour based on source model or label
+    let colors;
+    if (b.label && b.label.toLowerCase() === 'no_bolt') {
+      colors = SOURCE_COLORS.bests; // always red for no_bolt
+    } else {
+      colors = SOURCE_COLORS[b.source] || SOURCE_COLORS.default;
+    }
+
+    // Box fill
+    ctx.fillStyle = colors.fill;
+    ctx.fillRect(x, y, w, h);
+
+    // Box border
+    ctx.strokeStyle = colors.stroke;
+    ctx.lineWidth = Math.max(1.5, W * 0.002);
+    ctx.strokeRect(x, y, w, h);
+
+    // Corner ticks
+    const tk = Math.min(w, h, 16);
+    ctx.lineWidth = Math.max(2, W * 0.003);
+    ctx.strokeStyle = '#ffffff';
+    [[x,y],[x+w,y],[x,y+h],[x+w,y+h]].forEach(([cx,cy],qi) => {
+      const sx = qi%2===0?1:-1, sy = qi<2?1:-1;
+      ctx.beginPath(); ctx.moveTo(cx+sx*tk,cy); ctx.lineTo(cx,cy); ctx.lineTo(cx,cy+sy*tk); ctx.stroke();
+    });
+
+    // Label badge
+    const label = `${b.label} ${Math.round(b.conf*100)}%`;
+    const fs = Math.max(11, Math.min(14, W * 0.014));
+    ctx.font = `600 ${fs}px "DM Mono", monospace`;
+    const tw = ctx.measureText(label).width;
+    const pad = 5, bh = fs + pad*2;
+    const bx = x, by = y - bh - 2 < 0 ? y + 2 : y - bh - 2;
+    ctx.fillStyle = colors.label;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, tw + pad*2, bh, 3);
+    ctx.fill();
+    ctx.fillStyle = colors.text;
+    ctx.fillText(label, bx + pad, by + bh - pad - 1);
+  });
+}
+
+// ── Detect ──
+function detect() {
+  const machine = document.getElementById('machineSelect').value;
+  const modelOverride = document.getElementById('modelSelect').value;
+  const btn = document.getElementById('detectBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<div class="spinner"></div> Analyzing...';
+
+  const card = document.getElementById('resultCard');
+  card.className = 'result-card';
+  card.innerHTML = '<div style="width:32px;height:32px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin 0.7s linear infinite"></div><div style="font-size:0.72rem;color:var(--muted)">Running YOLO...</div>';
+
+  const fd = new FormData();
+  fd.append('image', selectedFile);
+  fd.append('machine', machine);
+  if (modelOverride) fd.append('model', modelOverride);
+
+  fetch('/detect-machine', { method:'POST', body:fd })
+    .then(r => r.json())
+    .then(data => {
+      drawBoxes(data.boxes || []);
+      showResult(data);
+      btn.disabled = false;
+      btn.innerHTML = '🔍 Run Detection';
+    })
+    .catch(() => {
+      card.className = 'result-card fail';
+      card.innerHTML = '<div class="r-icon">❌</div><div class="r-status fail">ERROR</div>';
+      btn.disabled = false;
+      btn.innerHTML = '🔍 Run Detection';
+    });
+}
+
+function showResult(data) {
+  const card = document.getElementById('resultCard');
+  const ok = data.ok;
+  card.className = 'result-card ' + (ok ? 'ok' : 'fail');
+
+  // Count no_bolt detections if any
+  const noBoltCount = (data.boxes || []).filter(b => b.label && b.label.toLowerCase() === 'no_bolt').length;
+  const noBoltLine = noBoltCount > 0
+    ? `<div style="font-size:0.65rem;color:var(--red);margin-top:4px">⚠ ${noBoltCount} missing bolt location(s) flagged</div>`
+    : '';
+
+  card.innerHTML = `
+    <div class="r-icon">${ok ? '✅' : '❌'}</div>
+    <div class="r-status ${ok?'ok':'fail'}">${ok ? 'ALL BOLTS PRESENT' : 'BOLT MISSING'}</div>
+    <div class="r-detail">${data.message}</div>
+    ${noBoltLine}
+    <div class="r-metrics">
+      <div class="r-metric"><div class="r-metric-val" style="color:var(--accent)">${data.expected}</div><div class="r-metric-lbl">EXPECTED</div></div>
+      <div class="r-metric"><div class="r-metric-val" style="color:${ok?'var(--green)':'var(--red)'}">${data.detected}</div><div class="r-metric-lbl">DETECTED</div></div>
+    </div>
+    <div class="model-badge">🧠 ${data.model_used || '—'}</div>
+  `;
+
+  history.unshift({
+    ok,
+    machine: document.getElementById('machineSelect').value,
+    detected: data.detected,
+    expected: data.expected,
+    model: data.model_used,
+    time: new Date().toLocaleTimeString()
+  });
+  renderHistory();
+}
+
+function renderHistory() {
+  const list = document.getElementById('histList');
+  if (!history.length) {
+    list.innerHTML = '<div style="font-size:0.7rem;color:var(--muted);text-align:center;padding:8px">No detections yet</div>';
+    return;
+  }
+  list.innerHTML = history.slice(0,10).map(h => `
+    <div class="hist-item">
+      <div class="hist-dot ${h.ok?'ok':'fail'}"></div>
+      <span class="hist-text">${h.machine}</span>
+      <span style="font-size:0.62rem;color:var(--muted)">${h.detected}/${h.expected}</span>
+      <span class="hist-time">${h.time}</span>
+    </div>
+  `).join('');
+}
+
+init();
+
+{% if demo_image %}
+window.addEventListener('load', function() {
+  setTimeout(function() {
+    fetch('{{ demo_image }}')
+      .then(r => r.blob())
+      .then(blob => {
+        const file = new File([blob], 'demo_bolt11.jpeg', {type: 'image/jpeg'});
+        loadFile(file);
+      });
+  }, 800);
+});
+{% endif %}
+</script>
+</body>
+</html>

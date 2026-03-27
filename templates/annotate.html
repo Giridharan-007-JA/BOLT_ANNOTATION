@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BoltVision — Annotation Studio</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/konva@9/konva.min.js"></script>
+<style>
+  :root {
+    --bg:#080c14; --sidebar:#0b1120; --surface:#0e1520;
+    --surface2:#121c2d; --border:#1e2d45; --border2:#253649;
+    --accent:#00d4ff; --accent2:#ff6b35;
+    --green:#00ff88; --red:#ff4757; --yellow:#ffd32a;
+    --text:#e2eaf7; --muted:#4a6080;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { height:100%; overflow:hidden; }
+  body { background:var(--bg); color:var(--text); font-family:'DM Mono',monospace; display:flex; flex-direction:column; }
+
+  /* TOPBAR */
+  .topbar { height:52px; background:var(--sidebar); border-bottom:1px solid var(--border); display:flex; align-items:center; padding:0 16px; gap:14px; flex-shrink:0; z-index:10; }
+  .logo { font-family:'Syne',sans-serif; font-weight:800; font-size:1rem; background:linear-gradient(135deg,var(--accent),#fff); -webkit-background-clip:text; -webkit-text-fill-color:transparent; display:flex; align-items:center; gap:8px; }
+  .logo span { -webkit-text-fill-color:var(--text); }
+  .sep { width:1px; height:28px; background:var(--border); }
+  .page-title { font-size:0.73rem; color:var(--muted); letter-spacing:2px; text-transform:uppercase; }
+  .topbar-right { margin-left:auto; display:flex; gap:8px; align-items:center; }
+  .btn { display:inline-flex; align-items:center; gap:5px; padding:6px 13px; border-radius:8px; border:none; cursor:pointer; font-family:'DM Mono',monospace; font-size:0.7rem; letter-spacing:0.5px; transition:all 0.2s; font-weight:500; }
+  .btn-ghost { background:transparent; color:var(--muted); border:1px solid var(--border); }
+  .btn-ghost:hover { color:var(--text); background:var(--surface2); }
+  .btn-primary { background:linear-gradient(135deg,var(--accent),#0099cc); color:#000; font-weight:700; box-shadow:0 0 18px rgba(0,212,255,0.22); }
+  .btn-primary:hover { box-shadow:0 0 28px rgba(0,212,255,0.38); transform:translateY(-1px); }
+  .btn-danger { background:rgba(255,71,87,0.12); color:var(--red); border:1px solid rgba(255,71,87,0.28); }
+  .btn-danger:hover { background:rgba(255,71,87,0.22); }
+
+  /* MAIN */
+  .main { display:flex; flex:1; overflow:hidden; }
+
+  /* LEFT TOOLBAR */
+  .toolbar { width:52px; background:var(--sidebar); border-right:1px solid var(--border); display:flex; flex-direction:column; align-items:center; padding:10px 0; gap:3px; flex-shrink:0; }
+  .tool-btn { width:38px; height:38px; border-radius:7px; border:1px solid transparent; background:transparent; color:var(--muted); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:1rem; transition:all 0.18s; position:relative; }
+  .tool-btn:hover { background:var(--surface2); color:var(--text); border-color:var(--border); }
+  .tool-btn.active { background:rgba(0,212,255,0.1); color:var(--accent); border-color:rgba(0,212,255,0.28); }
+  .tool-btn .tip { position:absolute; left:46px; background:var(--surface); border:1px solid var(--border); color:var(--text); font-size:0.62rem; padding:3px 7px; border-radius:4px; white-space:nowrap; opacity:0; pointer-events:none; transition:opacity 0.18s; z-index:99; letter-spacing:1px; }
+  .tool-btn:hover .tip { opacity:1; }
+  .tb-sep { width:28px; height:1px; background:var(--border); margin:3px 0; }
+
+  /* CANVAS AREA */
+  .canvas-area { flex:1; background:#050810; position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center; }
+  .canvas-area::before { content:''; position:absolute; inset:0; background-image:radial-gradient(circle,rgba(30,45,69,0.7) 1px,transparent 1px); background-size:24px 24px; pointer-events:none; }
+  .canvas-area.draw-mode { cursor:crosshair; }
+  .canvas-area.delete-mode { cursor:pointer; }
+  #container { display:block; box-shadow:0 0 70px rgba(0,0,0,0.8); }
+
+  /* Dropzone */
+  .dropzone { position:absolute; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; text-align:center; z-index:5; }
+  .dz-icon { width:76px; height:76px; border:2px dashed var(--border2); border-radius:18px; display:flex; align-items:center; justify-content:center; font-size:2.2rem; color:var(--muted); }
+  .dropzone h3 { font-family:'Syne',sans-serif; font-size:1rem; color:var(--text); font-weight:600; }
+  .dropzone p { font-size:0.7rem; color:var(--muted); }
+  .dz-btn { padding:9px 18px; background:rgba(0,212,255,0.08); border:1px solid rgba(0,212,255,0.28); border-radius:8px; color:var(--accent); cursor:pointer; font-family:'DM Mono',monospace; font-size:0.73rem; letter-spacing:1px; transition:all 0.2s; }
+  .dz-btn:hover { background:rgba(0,212,255,0.18); }
+  #imageUpload { display:none; }
+
+  /* zoom */
+  .zoom-ctrls { position:absolute; bottom:18px; right:18px; display:flex; gap:4px; z-index:10; }
+  .zoom-btn { width:30px; height:30px; background:var(--surface); border:1px solid var(--border); border-radius:6px; color:var(--text); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:0.95rem; transition:all 0.18s; }
+  .zoom-btn:hover { border-color:var(--accent); color:var(--accent); }
+  .zoom-lbl { height:30px; padding:0 9px; background:var(--surface); border:1px solid var(--border); border-radius:6px; font-size:0.67rem; color:var(--muted); display:flex; align-items:center; }
+
+  /* SIDEBAR */
+  .sidebar { width:272px; background:var(--sidebar); border-left:1px solid var(--border); display:flex; flex-direction:column; flex-shrink:0; overflow-y:auto; }
+  .sb-sec { border-bottom:1px solid var(--border); padding:14px; }
+  .sb-lbl { font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--muted); margin-bottom:10px; display:flex; align-items:center; gap:6px; }
+  .sb-lbl::after { content:''; flex:1; height:1px; background:var(--border); }
+
+  /* inputs */
+  .input-field { width:100%; background:var(--surface2); border:1px solid var(--border); border-radius:8px; color:var(--text); font-family:'DM Mono',monospace; font-size:0.75rem; padding:9px 11px; outline:none; transition:border-color 0.2s; margin-bottom:8px; }
+  .input-field:last-child { margin-bottom:0; }
+  .input-field:focus { border-color:var(--accent); box-shadow:0 0 10px rgba(0,212,255,0.1); }
+  .input-field::placeholder { color:var(--muted); }
+  .select-field { width:100%; background:var(--surface2); border:1px solid var(--border); border-radius:8px; color:var(--text); font-family:'DM Mono',monospace; font-size:0.75rem; padding:9px 11px; outline:none; cursor:pointer; transition:border-color 0.2s; appearance:none; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%234a6080' d='M6 8L1 3h10z'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 10px center; }
+  .select-field:focus { border-color:var(--accent); }
+
+  /* stats */
+  .stats-grid { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
+  .stat { background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:11px; text-align:center; }
+  .stat-val { font-family:'Syne',sans-serif; font-size:1.6rem; font-weight:700; color:var(--accent); line-height:1; }
+  .stat-lbl { font-size:0.58rem; color:var(--muted); margin-top:3px; letter-spacing:1px; }
+
+  /* palette */
+  .palette { display:flex; flex-wrap:wrap; gap:5px; }
+  .swatch { width:22px; height:22px; border-radius:4px; cursor:pointer; border:2px solid transparent; transition:all 0.15s; }
+  .swatch.active { border-color:#fff; transform:scale(1.18); }
+
+  /* ann list */
+  .ann-list { display:flex; flex-direction:column; gap:5px; max-height:190px; overflow-y:auto; }
+  .ann-item { background:var(--surface2); border:1px solid var(--border); border-radius:6px; padding:7px 9px; display:flex; align-items:center; gap:7px; font-size:0.68rem; cursor:pointer; transition:all 0.15s; }
+  .ann-item:hover { border-color:var(--accent); }
+  .ann-item.sel { border-color:var(--accent); background:rgba(0,212,255,0.07); }
+  .ann-col { width:9px; height:9px; border-radius:2px; flex-shrink:0; }
+  .ann-lbl { flex:1; color:var(--text); }
+  .ann-dim { color:var(--muted); font-size:0.6rem; }
+  .ann-del { width:16px; height:16px; border-radius:3px; background:transparent; border:none; color:var(--muted); cursor:pointer; font-size:0.68rem; display:flex; align-items:center; justify-content:center; }
+  .ann-del:hover { color:var(--red); }
+
+  /* machines */
+  .mach-list { display:flex; flex-direction:column; gap:5px; }
+  .mach-item { background:var(--surface2); border:1px solid var(--border); border-radius:6px; padding:9px 11px; display:flex; align-items:center; justify-content:space-between; }
+  .mach-name { font-size:0.73rem; color:var(--text); font-weight:500; }
+  .mach-tag { font-size:0.65rem; padding:2px 8px; border-radius:20px; background:rgba(0,212,255,0.1); color:var(--accent); border:1px solid rgba(0,212,255,0.2); }
+  .mach-model { font-size:0.6rem; color:var(--accent2); margin-left:4px; }
+
+  /* toast */
+  .toast { position:fixed; bottom:28px; left:50%; transform:translateX(-50%) translateY(70px); background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:11px 18px; font-size:0.75rem; display:flex; align-items:center; gap:7px; z-index:9999; transition:transform 0.3s ease; box-shadow:0 8px 36px rgba(0,0,0,0.5); }
+  .toast.show { transform:translateX(-50%) translateY(0); }
+  .toast.success { border-color:rgba(0,255,136,0.3); }
+  .toast.error { border-color:rgba(255,71,87,0.3); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo"><span>⚙️</span> BoltVision</div>
+  <div class="sep"></div>
+  <span class="page-title">Annotation Studio</span>
+  <div class="topbar-right">
+    <button class="btn btn-ghost" onclick="location.href='/'">← Home</button>
+    <button class="btn btn-danger" onclick="clearBoxes()">🗑 Clear</button>
+    <button class="btn btn-primary" onclick="saveAnnotation()">💾 Save Machine</button>
+  </div>
+</div>
+
+<div class="main">
+
+  <!-- TOOLBAR -->
+  <div class="toolbar">
+    <button class="tool-btn active" id="tool-draw" onclick="setTool('draw')">▭<span class="tip">DRAW BOX [B]</span></button>
+    <button class="tool-btn" id="tool-select" onclick="setTool('select')">↖<span class="tip">SELECT [S]</span></button>
+    <button class="tool-btn" id="tool-delete" onclick="setTool('delete')">✕<span class="tip">DELETE [D]</span></button>
+    <div class="tb-sep"></div>
+    <button class="tool-btn" onclick="zoomIn()">+<span class="tip">ZOOM IN [+]</span></button>
+    <button class="tool-btn" onclick="zoomOut()">−<span class="tip">ZOOM OUT [−]</span></button>
+    <button class="tool-btn" onclick="fitView()">⊡<span class="tip">FIT VIEW [F]</span></button>
+    <div class="tb-sep"></div>
+    <button class="tool-btn" onclick="undoLast()">↩<span class="tip">UNDO [Z]</span></button>
+  </div>
+
+  <!-- CANVAS -->
+  <div class="canvas-area draw-mode" id="canvasArea">
+    <div class="dropzone" id="dropzone">
+      <div class="dz-icon">🖼️</div>
+      <h3>Upload Image</h3>
+      <p>Drag & drop or click to browse</p>
+      <label class="dz-btn" for="imageUpload">Choose Image</label>
+      <input type="file" id="imageUpload" accept="image/*">
+    </div>
+    <div id="container"></div>
+    <div class="zoom-ctrls">
+      <button class="zoom-btn" onclick="zoomOut()">−</button>
+      <div class="zoom-lbl" id="zoomLbl">100%</div>
+      <button class="zoom-btn" onclick="zoomIn()">+</button>
+    </div>
+  </div>
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+
+    <div class="sb-sec">
+      <div class="sb-lbl">Machine Setup</div>
+      <input type="text" id="machineName" class="input-field" placeholder="Machine name...">
+      <div style="font-size:0.6rem;color:var(--muted);margin-bottom:6px;letter-spacing:1px;text-transform:uppercase">Default Model</div>
+      <select class="select-field" id="modelSelect">
+        <option value="model1">model1.pt</option>
+        <option value="best">best.pt</option>
+        <option value="bests">bests.pt</option>
+      </select>
+    </div>
+
+    <div class="sb-sec">
+      <div class="sb-lbl">Statistics</div>
+      <div class="stats-grid">
+        <div class="stat"><div class="stat-val" id="count">0</div><div class="stat-lbl">BOXES</div></div>
+        <div class="stat"><div class="stat-val" style="color:var(--green)" id="imgW">—</div><div class="stat-lbl">WIDTH</div></div>
+        <div class="stat"><div class="stat-val" style="color:var(--accent2)">1</div><div class="stat-lbl">CLASSES</div></div>
+        <div class="stat"><div class="stat-val" style="color:var(--green)" id="imgH">—</div><div class="stat-lbl">HEIGHT</div></div>
+      </div>
+    </div>
+
+    <div class="sb-sec">
+      <div class="sb-lbl">Box Color</div>
+      <div class="palette" id="palette"></div>
+    </div>
+
+    <div class="sb-sec" style="flex:1">
+      <div class="sb-lbl">Annotations <span style="color:var(--accent);margin-left:4px" id="ann-count">0</span></div>
+      <div class="ann-list" id="annList"></div>
+    </div>
+
+    <div class="sb-sec">
+      <div class="sb-lbl">Saved Machines</div>
+      <div class="mach-list" id="machList"><div style="font-size:0.68rem;color:var(--muted)">No machines yet</div></div>
+    </div>
+
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const COLORS = ['#00d4ff','#ff6b35','#00ff88','#ffd32a','#ff4757','#a29bfe','#fd79a8','#00b894','#e17055','#74b9ff'];
+let currentColor = COLORS[0];
+let selectedRect = null;
+let stage, layer, bgLayer;
+let rectangles = [];
+let mode = 'draw';
+let isDrawing = false, startX, startY;
+let uploadedFile = null;
+let zoomLevel = 1;
+
+// Hex → rgba with alpha
+function hexAlpha(hex, a) {
+  const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+// Build palette
+const palette = document.getElementById('palette');
+COLORS.forEach((c,i) => {
+  const sw = document.createElement('div');
+  sw.className = 'swatch' + (i===0?' active':'');
+  sw.style.background = c;
+  sw.onclick = () => { document.querySelectorAll('.swatch').forEach(s=>s.classList.remove('active')); sw.classList.add('active'); currentColor = c; };
+  palette.appendChild(sw);
+});
+
+// Load available models — show all 3, disable any not found on server
+fetch('/available-models').then(r=>r.json()).then(data=>{
+  const sel = document.getElementById('modelSelect');
+  sel.innerHTML = '';
+  ['model1','best','bests'].forEach(m=>{
+    const available = data.includes(m);
+    const opt = document.createElement('option');
+    opt.value = m;
+    opt.textContent = m + '.pt' + (available ? '' : ' ⚠ not loaded');
+    if (!available) opt.disabled = true;
+    sel.appendChild(opt);
+  });
+  const firstAvail = ['model1','best','bests'].find(m => data.includes(m));
+  if (firstAvail) sel.value = firstAvail;
+}).catch(()=>{ /* keep hardcoded options if server unreachable */ });
+
+// Keyboard shortcuts
+document.addEventListener('keydown', e => {
+  if (e.target.tagName==='INPUT'||e.target.tagName==='SELECT') return;
+  if (e.key==='b'||e.key==='B') setTool('draw');
+  if (e.key==='s'||e.key==='S') setTool('select');
+  if (e.key==='d'||e.key==='D') setTool('delete');
+  if (e.key==='z'||e.key==='Z') undoLast();
+  if (e.key==='f'||e.key==='F') fitView();
+  if (e.key==='+'||e.key==='=') zoomIn();
+  if (e.key==='-') zoomOut();
+  if ((e.key==='Delete'||e.key==='Backspace') && selectedRect) {
+    selectedRect.destroy();
+    rectangles = rectangles.filter(r=>r!==selectedRect);
+    selectedRect = null;
+    layer?.draw();
+    updateAll();
+  }
+});
+
+function setTool(m) {
+  mode = m;
+  document.querySelectorAll('.tool-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('tool-'+m)?.classList.add('active');
+  const ca = document.getElementById('canvasArea');
+  ca.className = 'canvas-area';
+  if (m==='draw') ca.classList.add('draw-mode');
+  if (m==='delete') ca.classList.add('delete-mode');
+  if (selectedRect) { selectedRect.stroke(selectedRect._origColor); selectedRect=null; layer?.draw(); }
+}
+
+// File upload
+document.getElementById('imageUpload').addEventListener('change', function(e) {
+  const file = e.target.files[0]; if (!file) return;
+  uploadedFile = file;
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => initCanvas(img);
+  img.src = url;
+});
+
+// Drag & drop
+const ca = document.getElementById('canvasArea');
+ca.addEventListener('dragover', e=>e.preventDefault());
+ca.addEventListener('drop', e=>{
+  e.preventDefault();
+  const file = e.dataTransfer.files[0];
+  if (file && file.type.startsWith('image/')) {
+    uploadedFile = file;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => initCanvas(img);
+    img.src = url;
+  }
+});
+
+function initCanvas(imageObj) {
+  document.getElementById('dropzone').style.display = 'none';
+  document.getElementById('container').innerHTML = '';
+  rectangles = []; selectedRect = null;
+
+  const maxW = ca.clientWidth - 60, maxH = ca.clientHeight - 60;
+  const ratio = Math.min(maxW / imageObj.width, maxH / imageObj.height, 1);
+  const w = Math.round(imageObj.width * ratio), h = Math.round(imageObj.height * ratio);
+  zoomLevel = ratio;
+  updateZoomLbl();
+
+  document.getElementById('imgW').innerText = imageObj.width;
+  document.getElementById('imgH').innerText = imageObj.height;
+
+  stage = new Konva.Stage({ container:'container', width:w, height:h });
+  bgLayer = new Konva.Layer();
+  layer = new Konva.Layer();
+  stage.add(bgLayer); stage.add(layer);
+
+  const kImg = new Konva.Image({ image:imageObj, width:w, height:h });
+  bgLayer.add(kImg); bgLayer.draw();
+
+  stage.on('mousedown', onDown);
+  stage.on('mousemove', onMove);
+  stage.on('mouseup', onUp);
+  updateAll();
+}
+
+function onDown(e) {
+  const pos = stage.getPointerPosition();
+  if (mode==='draw') {
+    isDrawing = true; startX=pos.x; startY=pos.y;
+    const rect = new Konva.Rect({
+      x:startX, y:startY, width:0, height:0,
+      stroke: currentColor,
+      strokeWidth: 1.5,                          // ← thinner stroke
+      fill: hexAlpha(currentColor, 0.08),        // ← transparent fill
+      hitStrokeWidth: 6,
+    });
+    rect._origColor = currentColor;
+    rectangles.push(rect);
+    layer.add(rect);
+  }
+  if (mode==='delete' && e.target.className==='Rect') {
+    e.target.destroy();
+    rectangles = rectangles.filter(r=>r!==e.target);
+    if (selectedRect===e.target) selectedRect=null;
+    layer.draw(); updateAll();
+  }
+  if (mode==='select') {
+    if (e.target.className==='Rect') {
+      if (selectedRect) selectedRect.stroke(selectedRect._origColor);
+      selectedRect = e.target;
+      selectedRect.stroke('#ffffff');
+      layer.draw(); updateAll();
+    } else {
+      if (selectedRect) { selectedRect.stroke(selectedRect._origColor); selectedRect=null; layer.draw(); }
+    }
+  }
+}
+
+function onMove() {
+  if (!isDrawing) return;
+  const pos = stage.getPointerPosition();
+  const rect = rectangles[rectangles.length-1];
+  rect.width(pos.x-startX); rect.height(pos.y-startY);
+  layer.draw();
+}
+
+function onUp() {
+  if (!isDrawing) return;
+  isDrawing = false;
+  const rect = rectangles[rectangles.length-1];
+  if (Math.abs(rect.width())<4 && Math.abs(rect.height())<4) { rect.destroy(); rectangles.pop(); }
+  layer.draw(); updateAll();
+}
+
+function updateAll() {
+  document.getElementById('count').innerText = rectangles.length;
+  document.getElementById('ann-count').innerText = rectangles.length;
+  const list = document.getElementById('annList');
+  list.innerHTML = '';
+  rectangles.forEach((r,i) => {
+    const item = document.createElement('div');
+    item.className = 'ann-item' + (r===selectedRect?' sel':'');
+    item.innerHTML = `
+      <div class="ann-col" style="background:${r._origColor}"></div>
+      <span class="ann-lbl">Bolt #${i+1}</span>
+      <span class="ann-dim">${Math.abs(Math.round(r.width()))}×${Math.abs(Math.round(r.height()))}</span>
+      <button class="ann-del" onclick="delRect(${i},event)">✕</button>
+    `;
+    item.onclick = (ev) => {
+      if (ev.target.classList.contains('ann-del')) return;
+      if (selectedRect) selectedRect.stroke(selectedRect._origColor);
+      selectedRect = r; r.stroke('#ffffff'); layer?.draw(); updateAll();
+    };
+    list.appendChild(item);
+  });
+}
+
+function delRect(i, e) {
+  e.stopPropagation();
+  rectangles[i].destroy();
+  if (selectedRect===rectangles[i]) selectedRect=null;
+  rectangles.splice(i,1);
+  layer.draw(); updateAll();
+}
+
+function undoLast() {
+  if (!rectangles.length) return;
+  const last = rectangles.pop();
+  if (selectedRect===last) selectedRect=null;
+  last.destroy(); layer?.draw(); updateAll();
+}
+
+function clearBoxes() {
+  rectangles.forEach(r=>r.destroy()); rectangles=[]; selectedRect=null;
+  layer?.draw(); updateAll();
+}
+
+// Zoom
+function zoomIn() { if (!stage) return; zoomLevel=Math.min(zoomLevel*1.2,5); applyZoom(); }
+function zoomOut() { if (!stage) return; zoomLevel=Math.max(zoomLevel/1.2,0.1); applyZoom(); }
+function fitView() { if (!stage) return; zoomLevel=1; applyZoom(); }
+function applyZoom() { stage.scale({x:zoomLevel,y:zoomLevel}); stage.draw(); updateZoomLbl(); }
+function updateZoomLbl() { document.getElementById('zoomLbl').innerText=Math.round(zoomLevel*100)+'%'; }
+
+// Save
+function saveAnnotation() {
+  const machine = document.getElementById('machineName').value.trim();
+  const model = document.getElementById('modelSelect').value;
+  if (!machine) { showToast('⚠️ Enter a machine name','error'); return; }
+  if (!uploadedFile) { showToast('⚠️ Upload an image first','error'); return; }
+  if (!rectangles.length) { showToast('⚠️ Draw at least one bounding box','error'); return; }
+
+  const fd = new FormData();
+  fd.append('image', uploadedFile);
+  fd.append('count', rectangles.length);
+  fd.append('machine', machine);
+  fd.append('model', model);
+
+  fetch('/save-machine', { method:'POST', body:fd })
+    .then(r=>r.json())
+    .then(()=>{ showToast(`✅ "${machine}" saved — ${rectangles.length} bolt(s) · ${model}.pt`,'success'); loadMachines(); })
+    .catch(()=>showToast('❌ Error saving','error'));
+}
+
+function loadMachines() {
+  fetch('/machines').then(r=>r.json()).then(data=>{
+    const list = document.getElementById('machList');
+    if (!data.length) { list.innerHTML='<div style="font-size:0.68rem;color:var(--muted)">No machines yet</div>'; return; }
+    list.innerHTML = data.map(m=>`
+      <div class="mach-item">
+        <span class="mach-name">${m[1]}</span>
+        <span class="mach-tag">${m[2]} bolts</span>
+        <span class="mach-model">${m[3]||'model1'}</span>
+      </div>
+    `).join('');
+  });
+}
+
+function showToast(msg, type='') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className='toast show '+type;
+  setTimeout(()=>t.classList.remove('show'),3000);
+}
+
+window.onload = loadMachines;
+
+{% if demo_image %}
+window.addEventListener('load', function() {
+  setTimeout(function() {
+    fetch('{{ demo_image }}')
+      .then(r => r.blob())
+      .then(blob => {
+        const file = new File([blob], 'demo_bolt.jpeg', {type: 'image/jpeg'});
+        uploadedFile = file;
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => initCanvas(img);
+        img.src = url;
+      });
+  }, 800);
+});
+{% endif %}
+</script>
+</body>
+</html>

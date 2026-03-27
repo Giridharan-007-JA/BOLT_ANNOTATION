@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html>
+<body style="background:#0f172a;color:white">
+
+<h2>📂 Gallery</h2>
+
+<div id="gallery"></div>
+
+<script>
+fetch("/images")
+.then(res => res.json())
+.then(data => {
+
+    let html = "";
+
+    data.forEach(img => {
+        html += `
+            <div>
+                <img src="/uploads/${img[1]}" width="150"><br>
+                Expected: ${img[2]}<br>
+                <button onclick="detect(${img[0]})">Detect</button>
+            </div>
+        `;
+    });
+
+    document.getElementById("gallery").innerHTML = html;
+});
+
+function detect(id){
+    fetch("/detect/" + id)
+    .then(res => res.json())
+    .then(data => alert(data.message));
+}
+</script>
+
+</body>
+</html>

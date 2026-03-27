@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BoltVision — Live Camera</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:#080c14; --sidebar:#0b1120; --surface:#0e1520;
+    --surface2:#121c2d; --border:#1e2d45;
+    --accent:#00d4ff; --accent2:#ff6b35;
+    --green:#00ff88; --red:#ff4757; --yellow:#ffd32a;
+    --text:#e2eaf7; --muted:#4a6080;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { height:100%; overflow:hidden; }
+  body { background:var(--bg); color:var(--text); font-family:'DM Mono',monospace; display:flex; flex-direction:column; }
+  body::before { content:''; position:fixed; inset:0; background-image:radial-gradient(circle,rgba(30,45,69,0.4) 1px,transparent 1px); background-size:24px 24px; pointer-events:none; z-index:0; }
+
+  /* TOPBAR */
+  .topbar { height:52px; flex-shrink:0; background:var(--sidebar); border-bottom:1px solid var(--border); display:flex; align-items:center; padding:0 20px; gap:14px; z-index:20; }
+  .logo { font-family:'Syne',sans-serif; font-weight:800; font-size:1rem; background:linear-gradient(135deg,var(--accent),#fff); -webkit-background-clip:text; -webkit-text-fill-color:transparent; display:flex; align-items:center; gap:8px; }
+  .logo span { -webkit-text-fill-color:var(--text); }
+  .sep { width:1px; height:28px; background:var(--border); }
+  .page-title { font-size:0.73rem; color:var(--muted); letter-spacing:2px; text-transform:uppercase; }
+  .topbar-right { margin-left:auto; display:flex; gap:8px; align-items:center; }
+  .live-badge { display:flex; align-items:center; gap:6px; font-size:0.65rem; letter-spacing:2px; text-transform:uppercase; color:var(--red); padding:4px 10px; border:1px solid rgba(255,71,87,0.3); border-radius:20px; background:rgba(255,71,87,0.08); }
+  .live-badge.on { color:var(--green); border-color:rgba(0,255,136,0.3); background:rgba(0,255,136,0.08); }
+  .live-dot { width:6px; height:6px; border-radius:50%; background:var(--red); }
+  .live-badge.on .live-dot { background:var(--green); box-shadow:0 0 6px var(--green); animation:blink 1s infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .btn { display:inline-flex; align-items:center; gap:6px; padding:7px 14px; border-radius:8px; border:none; cursor:pointer; font-family:'DM Mono',monospace; font-size:0.72rem; letter-spacing:0.5px; transition:all 0.2s; font-weight:500; }
+  .btn-ghost { background:transparent; color:var(--muted); border:1px solid var(--border); }
+  .btn-ghost:hover { color:var(--text); background:var(--surface2); }
+
+  /* MAIN */
+  .main { flex:1; display:flex; overflow:hidden; position:relative; z-index:1; }
+
+  /* LEFT CONTROLS */
+  .controls { width:255px; flex-shrink:0; background:var(--sidebar); border-right:1px solid var(--border); display:flex; flex-direction:column; overflow-y:auto; }
+  .cs { padding:14px; border-bottom:1px solid var(--border); }
+  .cl { font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--muted); margin-bottom:10px; display:flex; align-items:center; gap:6px; }
+  .cl::after { content:''; flex:1; height:1px; background:var(--border); }
+
+  .field-label { font-size:0.6rem; letter-spacing:1.5px; text-transform:uppercase; color:var(--muted); margin-bottom:5px; }
+  .select-field { width:100%; background:var(--surface2); border:1px solid var(--border); border-radius:8px; color:var(--text); font-family:'DM Mono',monospace; font-size:0.73rem; padding:8px 11px; outline:none; cursor:pointer; transition:border-color 0.2s; appearance:none; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%234a6080' d='M6 8L1 3h10z'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 10px center; margin-bottom:8px; }
+  .select-field:last-child { margin-bottom:0; }
+  .select-field:focus { border-color:var(--accent); }
+
+  .machine-pill { display:none; align-items:center; gap:7px; background:rgba(0,212,255,0.06); border:1px solid rgba(0,212,255,0.18); border-radius:7px; padding:8px 11px; margin-top:4px; }
+  .machine-pill.show { display:flex; }
+  .pill-name { flex:1; font-size:0.73rem; font-weight:600; }
+  .pill-tag { font-size:0.64rem; padding:2px 8px; border-radius:20px; background:rgba(0,212,255,0.12); color:var(--accent); border:1px solid rgba(0,212,255,0.2); }
+
+  /* camera list */
+  .cam-list { display:flex; flex-direction:column; gap:5px; }
+  .cam-item { background:var(--surface2); border:1px solid var(--border); border-radius:7px; padding:8px 11px; cursor:pointer; font-size:0.7rem; color:var(--muted); display:flex; align-items:center; gap:7px; transition:all 0.18s; }
+  .cam-item:hover { border-color:var(--accent); color:var(--text); }
+  .cam-item.active { border-color:var(--accent); color:var(--accent); background:rgba(0,212,255,0.07); }
+
+  /* slider */
+  .slider-row { display:flex; align-items:center; gap:9px; }
+  .slider { flex:1; -webkit-appearance:none; height:4px; border-radius:2px; background:var(--border); outline:none; cursor:pointer; }
+  .slider::-webkit-slider-thumb { -webkit-appearance:none; width:13px; height:13px; border-radius:50%; background:var(--accent); box-shadow:0 0 7px rgba(0,212,255,0.5); cursor:pointer; }
+  .slider-val { font-size:0.7rem; color:var(--accent); min-width:34px; text-align:right; }
+
+  /* big buttons */
+  .big-btn { width:100%; padding:12px; border:none; border-radius:10px; cursor:pointer; font-family:'Syne',sans-serif; font-size:0.9rem; font-weight:700; letter-spacing:1px; display:flex; align-items:center; justify-content:center; gap:8px; transition:all 0.2s; }
+  .big-btn.start { background:linear-gradient(135deg,var(--green),#00aa66); color:#000; box-shadow:0 0 22px rgba(0,255,136,0.22); }
+  .big-btn.start:hover { box-shadow:0 0 36px rgba(0,255,136,0.38); transform:translateY(-1px); }
+  .big-btn.stop { background:linear-gradient(135deg,var(--red),#cc2233); color:#fff; box-shadow:0 0 22px rgba(255,71,87,0.22); }
+  .big-btn.stop:hover { box-shadow:0 0 36px rgba(255,71,87,0.38); transform:translateY(-1px); }
+
+  /* stats */
+  .sg { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
+  .st { background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:11px; text-align:center; }
+  .sv { font-family:'Syne',sans-serif; font-size:1.5rem; font-weight:700; line-height:1; }
+  .sl { font-size:0.58rem; color:var(--muted); margin-top:3px; letter-spacing:1px; }
+
+  /* history */
+  .hl { display:flex; flex-direction:column; gap:5px; max-height:180px; overflow-y:auto; }
+  .hi { background:var(--surface2); border:1px solid var(--border); border-radius:6px; padding:7px 9px; display:flex; align-items:center; gap:7px; font-size:0.66rem; }
+  .hd { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+  .hd.ok { background:var(--green); box-shadow:0 0 5px var(--green); }
+  .hd.fail { background:var(--red); box-shadow:0 0 5px var(--red); }
+
+  /* CAMERA VIEW */
+  .cam-view { flex:1; position:relative; display:flex; align-items:center; justify-content:center; background:#030508; overflow:hidden; }
+  .no-cam { text-align:center; opacity:0.45; }
+  .no-cam-icon { font-size:4rem; margin-bottom:14px; }
+  .no-cam h3 { font-family:'Syne',sans-serif; font-size:1rem; margin-bottom:6px; }
+  .no-cam p { font-size:0.7rem; color:var(--muted); }
+
+  /* Video + canvas stacked */
+  .video-wrap { position:relative; display:none; }
+  .video-wrap.show { display:block; }
+  #video { display:block; max-width:100%; max-height:calc(100vh - 52px - 48px); }
+  #boxCanvas { position:absolute; top:0; left:0; pointer-events:none; width:100%; height:100%; }
+
+  /* HUD corners */
+  .corner { position:absolute; width:22px; height:22px; border-color:var(--accent); border-style:solid; opacity:0.5; pointer-events:none; }
+  .corner.tl { top:14px; left:14px; border-width:2px 0 0 2px; }
+  .corner.tr { top:14px; right:14px; border-width:2px 2px 0 0; }
+  .corner.bl { bottom:62px; left:14px; border-width:0 0 2px 2px; }
+  .corner.br { bottom:62px; right:14px; border-width:0 2px 2px 0; }
+
+  /* Scan line */
+  .scan { position:absolute; left:0; right:0; height:2px; background:linear-gradient(90deg,transparent,var(--accent),transparent); opacity:0; top:0; pointer-events:none; }
+  .scan.on { opacity:0.55; animation:scan 2.5s linear infinite; }
+  @keyframes scan { 0%{top:0} 100%{top:calc(100% - 48px)} }
+
+  /* Result banner */
+  .banner { position:absolute; top:16px; left:50%; transform:translateX(-50%); padding:9px 22px; border-radius:10px; font-family:'Syne',sans-serif; font-size:0.9rem; font-weight:700; display:flex; align-items:center; gap:9px; backdrop-filter:blur(10px); border:1px solid transparent; opacity:0; transition:opacity 0.3s; white-space:nowrap; pointer-events:none; }
+  .banner.show { opacity:1; }
+  .banner.ok { background:rgba(0,255,136,0.1); border-color:rgba(0,255,136,0.4); color:var(--green); box-shadow:0 0 28px rgba(0,255,136,0.18); }
+  .banner.fail { background:rgba(255,71,87,0.1); border-color:rgba(255,71,87,0.4); color:var(--red); box-shadow:0 0 28px rgba(255,71,87,0.18); }
+
+  /* HUD bar */
+  .hud-bar { position:absolute; bottom:0; left:0; right:0; height:48px; backdrop-filter:blur(8px); background:rgba(8,12,20,0.75); border-top:1px solid var(--border); display:flex; align-items:center; padding:0 18px; gap:18px; pointer-events:none; }
+  .hud-item { display:flex; align-items:center; gap:5px; font-size:0.66rem; }
+  .hud-lbl { color:var(--muted); letter-spacing:1px; text-transform:uppercase; }
+  .hud-val { color:var(--text); font-weight:500; }
+  .hud-sep { width:1px; height:18px; background:var(--border); }
+  .fps { margin-left:auto; font-size:0.63rem; color:var(--accent); letter-spacing:2px; }
+
+  /* RIGHT PANEL */
+  .right-panel { width:210px; flex-shrink:0; background:var(--sidebar); border-left:1px solid var(--border); display:flex; flex-direction:column; }
+  .res-big { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:18px; text-align:center; gap:9px; transition:all 0.4s; }
+  .res-big.ok { background:linear-gradient(135deg,var(--sidebar),rgba(0,255,136,0.04)); }
+  .res-big.fail { background:linear-gradient(135deg,var(--sidebar),rgba(255,71,87,0.04)); }
+  .res-emoji { font-size:2.8rem; animation:pop 0.3s ease; }
+  @keyframes pop { from{transform:scale(0.5);opacity:0} to{transform:scale(1);opacity:1} }
+  .res-lbl { font-family:'Syne',sans-serif; font-size:0.95rem; font-weight:800; }
+  .res-lbl.ok { color:var(--green); } .res-lbl.fail { color:var(--red); }
+  .res-sub { font-size:0.65rem; color:var(--muted); }
+  .count-row { display:flex; gap:7px; width:100%; }
+  .cbox { flex:1; background:var(--surface2); border:1px solid var(--border); border-radius:7px; padding:9px 5px; text-align:center; }
+  .cn { font-family:'Syne',sans-serif; font-size:1.3rem; font-weight:700; }
+  .clb { font-size:0.56rem; color:var(--muted); margin-top:2px; letter-spacing:1px; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="logo"><span>⚙️</span> BoltVision</div>
+  <div class="sep"></div>
+  <span class="page-title">Live Camera</span>
+  <div class="topbar-right">
+    <div class="live-badge" id="liveBadge"><div class="live-dot"></div> OFFLINE</div>
+    <button class="btn btn-ghost" onclick="location.href='/'">← Home</button>
+  </div>
+</div>
+
+<div class="main">
+
+  <!-- LEFT -->
+  <div class="controls">
+
+    <div class="cs">
+      <div class="cl">Machine</div>
+      <select class="select-field" id="machineSelect" onchange="onMachineChange()">
+        <option value="">— Select machine —</option>
+      </select>
+      <div class="field-label" style="margin-top:8px">Model Override</div>
+      <select class="select-field" id="modelSelect">
+        <option value="">— Use machine default —</option>
+      </select>
+      <div class="machine-pill" id="machinePill">
+        <span>⚙️</span>
+        <span class="pill-name" id="pillName">—</span>
+        <span class="pill-tag" id="pillCount">— bolts</span>
+      </div>
+    </div>
+
+    <div class="cs">
+      <div class="cl">Camera Source</div>
+      <div class="cam-list" id="camList"><div style="font-size:0.7rem;color:var(--muted)">Click Start to load cameras</div></div>
+    </div>
+
+    <div class="cs">
+      <div class="cl">Detection Interval</div>
+      <div class="slider-row">
+        <input type="range" class="slider" id="intervalSlider" min="300" max="4000" step="100" value="1000" oninput="onIntervalChange()">
+        <span class="slider-val" id="intervalVal">1.0s</span>
+      </div>
+    </div>
+
+    <div class="cs">
+      <button class="big-btn start" id="startBtn" onclick="startCamera()">▶ Start Camera</button>
+    </div>
+
+    <div class="cs">
+      <div class="cl">Session Stats</div>
+      <div class="sg">
+        <div class="st"><div class="sv" style="color:var(--accent)" id="sTotal">0</div><div class="sl">CHECKS</div></div>
+        <div class="st"><div class="sv" style="color:var(--green)" id="sOk">0</div><div class="sl">PASSED</div></div>
+        <div class="st"><div class="sv" style="color:var(--red)" id="sFail">0</div><div class="sl">FAILED</div></div>
+        <div class="st"><div class="sv" style="color:var(--yellow)" id="sPct">—</div><div class="sl">PASS %</div></div>
+      </div>
+    </div>
+
+    <div class="cs" style="flex:1">
+      <div class="cl">Log</div>
+      <div class="hl" id="histList"><div style="font-size:0.68rem;color:var(--muted);text-align:center;padding:8px">No detections yet</div></div>
+    </div>
+  </div>
+
+  <!-- CAMERA VIEW -->
+  <div class="cam-view" id="camView">
+    <div class="no-cam" id="noCam">
+      <div class="no-cam-icon">📷</div>
+      <h3>Camera Not Started</h3>
+      <p>Select a machine and click<br><strong>Start Camera</strong></p>
+    </div>
+
+    <div class="video-wrap" id="videoWrap">
+      <video id="video" autoplay muted playsinline></video>
+      <canvas id="boxCanvas"></canvas>
+
+      <div class="corner tl"></div><div class="corner tr"></div>
+      <div class="corner bl"></div><div class="corner br"></div>
+      <div class="scan" id="scan"></div>
+
+      <div class="banner" id="banner">
+        <span id="bannerIcon">✅</span>
+        <span id="bannerText">All Bolts Present</span>
+      </div>
+
+      <div class="hud-bar">
+        <div class="hud-item"><span class="hud-lbl">Machine</span><span class="hud-val" id="hudMachine">—</span></div>
+        <div class="hud-sep"></div>
+        <div class="hud-item"><span class="hud-lbl">Expected</span><span class="hud-val" id="hudExpected">—</span></div>
+        <div class="hud-sep"></div>
+        <div class="hud-item"><span class="hud-lbl">Found</span><span class="hud-val" id="hudFound">—</span></div>
+        <div class="hud-sep"></div>
+        <div class="hud-item"><span class="hud-lbl">Model</span><span class="hud-val" id="hudModel">—</span></div>
+        <div class="fps" id="fpsBadge">— FPS</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT RESULT -->
+  <div class="right-panel">
+    <div class="res-big" id="resBig">
+      <div style="font-size:2.2rem;opacity:0.25">🎯</div>
+      <div style="font-size:0.7rem;color:var(--muted);text-align:center">Waiting for detection...</div>
+    </div>
+    <div style="padding:12px;border-top:1px solid var(--border)">
+      <div style="font-size:0.6rem;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:8px">Last Result</div>
+      <div class="count-row">
+        <div class="cbox"><div class="cn" style="color:var(--accent)" id="rExpected">—</div><div class="clb">EXPECTED</div></div>
+        <div class="cbox"><div class="cn" id="rFound" style="color:var(--muted)">—</div><div class="clb">FOUND</div></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+let stream = null, detecting = false, detInterval = null;
+let selectedCamera = null, cameras = [];
+let stats = { total:0, ok:0, fail:0 };
+let history = [];
+let frameCount = 0, lastFpsT = Date.now();
+let machineExpected = 0;
+
+// hidden capture canvas
+const capCanvas = document.createElement('canvas');
+const capCtx = capCanvas.getContext('2d');
+
+function init() {
+  fetch('/machines').then(r=>r.json()).then(data=>{
+    const sel = document.getElementById('machineSelect');
+    data.forEach(m=>{
+      const o = document.createElement('option');
+      o.value=m[1]; o.dataset.count=m[2]; o.dataset.model=m[3]||'model1';
+      o.textContent=m[1]; sel.appendChild(o);
+    });
+  });
+  fetch('/available-models').then(r=>r.json()).then(data=>{
+    const sel = document.getElementById('modelSelect');
+    data.forEach(m=>{ sel.innerHTML+=`<option value="${m}">${m}.pt</option>`; });
+  });
+}
+
+function onMachineChange() {
+  const sel = document.getElementById('machineSelect');
+  const opt = sel.options[sel.selectedIndex];
+  const pill = document.getElementById('machinePill');
+  if (!sel.value) { pill.classList.remove('show'); return; }
+  pill.classList.add('show');
+  document.getElementById('pillName').textContent = sel.value;
+  document.getElementById('pillCount').textContent = opt.dataset.count + ' bolts';
+  machineExpected = parseInt(opt.dataset.count)||0;
+  document.getElementById('hudMachine').textContent = sel.value;
+  document.getElementById('hudExpected').textContent = opt.dataset.count;
+}
+
+function onIntervalChange() {
+  const v = parseInt(document.getElementById('intervalSlider').value);
+  document.getElementById('intervalVal').textContent = (v/1000).toFixed(1) + 's';
+  if (detecting) { clearInterval(detInterval); detInterval = setInterval(captureAndDetect, v); }
+}
+
+async function enumerateCameras() {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    cameras = devices.filter(d=>d.kind==='videoinput');
+    const list = document.getElementById('camList');
+    if (!cameras.length) { list.innerHTML='<div style="font-size:0.7rem;color:var(--muted)">No cameras found</div>'; return; }
+    list.innerHTML = cameras.map((c,i)=>`
+      <div class="cam-item ${i===0?'active':''}" onclick="selectCam(${i},this)">📹 ${c.label||'Camera '+(i+1)}</div>
+    `).join('');
+    if (!selectedCamera) selectedCamera = cameras[0].deviceId;
+  } catch(e) {
+    document.getElementById('camList').innerHTML='<div style="font-size:0.7rem;color:var(--red)">Permission denied</div>';
+  }
+}
+
+function selectCam(i, el) {
+  document.querySelectorAll('.cam-item').forEach(x=>x.classList.remove('active'));
+  el.classList.add('active');
+  selectedCamera = cameras[i].deviceId;
+  if (detecting) { stopCamera(); startCamera(); }
+}
+
+async function startCamera() {
+  const machine = document.getElementById('machineSelect').value;
+  if (!machine) { alert('Select a machine first'); return; }
+
+  try {
+    const constraints = { video: selectedCamera
+      ? { deviceId:{exact:selectedCamera}, width:{ideal:1280}, height:{ideal:720} }
+      : { width:{ideal:1280}, height:{ideal:720} }
+    };
+    stream = await navigator.mediaDevices.getUserMedia(constraints);
+    await enumerateCameras();
+
+    const video = document.getElementById('video');
+    video.srcObject = stream;
+    document.getElementById('noCam').style.display = 'none';
+    const wrap = document.getElementById('videoWrap');
+    wrap.classList.add('show');
+
+    video.onloadedmetadata = () => {
+      capCanvas.width = video.videoWidth;
+      capCanvas.height = video.videoHeight;
+      syncBoxCanvas();
+    };
+
+    const ro = new ResizeObserver(syncBoxCanvas);
+    ro.observe(video);
+
+    detecting = true;
+    const iv = parseInt(document.getElementById('intervalSlider').value);
+    detInterval = setInterval(captureAndDetect, iv);
+
+    document.getElementById('startBtn').textContent = '■ Stop Camera';
+    document.getElementById('startBtn').className = 'big-btn stop';
+    document.getElementById('startBtn').onclick = stopCamera;
+    const badge = document.getElementById('liveBadge');
+    badge.className = 'live-badge on';
+    badge.innerHTML = '<div class="live-dot"></div> LIVE';
+    document.getElementById('scan').classList.add('on');
+    document.getElementById('hudModel').textContent =
+      document.getElementById('modelSelect').value ||
+      (document.getElementById('machineSelect').options[document.getElementById('machineSelect').selectedIndex].dataset.model || 'model1');
+
+    setInterval(updateFps, 1000);
+  } catch(e) {
+    alert('Camera error: ' + e.message);
+  }
+}
+
+function syncBoxCanvas() {
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('boxCanvas');
+  canvas.width = video.videoWidth || video.clientWidth;
+  canvas.height = video.videoHeight || video.clientHeight;
+}
+
+function stopCamera() {
+  detecting = false;
+  clearInterval(detInterval);
+  if (stream) { stream.getTracks().forEach(t=>t.stop()); stream=null; }
+  const video = document.getElementById('video');
+  video.srcObject = null;
+  document.getElementById('videoWrap').classList.remove('show');
+  document.getElementById('noCam').style.display = '';
+  document.getElementById('scan').classList.remove('on');
+  document.getElementById('banner').className = 'banner';
+  // clear box canvas
+  const ctx = document.getElementById('boxCanvas').getContext('2d');
+  ctx.clearRect(0,0,9999,9999);
+
+  document.getElementById('startBtn').textContent = '▶ Start Camera';
+  document.getElementById('startBtn').className = 'big-btn start';
+  document.getElementById('startBtn').onclick = startCamera;
+  const badge = document.getElementById('liveBadge');
+  badge.className = 'live-badge';
+  badge.innerHTML = '<div class="live-dot"></div> OFFLINE';
+}
+
+async function captureAndDetect() {
+  if (!detecting) return;
+  const video = document.getElementById('video');
+  if (video.readyState < 2) return;
+
+  capCtx.drawImage(video, 0, 0);
+  frameCount++;
+
+  capCanvas.toBlob(async blob => {
+    const machine = document.getElementById('machineSelect').value;
+    const modelOverride = document.getElementById('modelSelect').value;
+    const fd = new FormData();
+    fd.append('image', blob, 'frame.jpg');
+    fd.append('machine', machine);
+    if (modelOverride) fd.append('model', modelOverride);
+
+    try {
+      const res = await fetch('/detect-machine', { method:'POST', body:fd });
+      const data = await res.json();
+      handleResult(data);
+    } catch(e) { console.error(e); }
+  }, 'image/jpeg', 0.82);
+}
+
+// ── Draw boxes on the overlay canvas ──
+function drawBoxes(boxes) {
+  const canvas = document.getElementById('boxCanvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  boxes.forEach(b => {
+    const x = b.x1 * W, y = b.y1 * H;
+    const w = (b.x2 - b.x1) * W, h = (b.y2 - b.y1) * H;
+
+    // Semi-transparent fill
+    ctx.fillStyle = 'rgba(0,212,255,0.08)';
+    ctx.fillRect(x, y, w, h);
+
+    // Border
+    ctx.strokeStyle = '#00d4ff';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, w, h);
+
+    // Corner ticks
+    const tk = Math.min(w*0.25, h*0.25, 14);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    [[x,y],[x+w,y],[x,y+h],[x+w,y+h]].forEach(([cx,cy],qi)=>{
+      const sx=qi%2===0?1:-1, sy=qi<2?1:-1;
+      ctx.beginPath(); ctx.moveTo(cx+sx*tk,cy); ctx.lineTo(cx,cy); ctx.lineTo(cx,cy+sy*tk); ctx.stroke();
+    });
+
+    // Label
+    const label = `${b.label} ${Math.round(b.conf*100)}%`;
+    const fs = Math.max(10, Math.min(13, W*0.013));
+    ctx.font = `600 ${fs}px "DM Mono",monospace`;
+    const tw = ctx.measureText(label).width;
+    const pad = 4, bh = fs + pad*2;
+    const bx = x, by = y - bh - 2 < 0 ? y + 2 : y - bh - 2;
+    ctx.fillStyle = '#00d4ff';
+    ctx.beginPath(); ctx.roundRect(bx, by, tw+pad*2, bh, 3); ctx.fill();
+    ctx.fillStyle = '#000';
+    ctx.fillText(label, bx+pad, by+bh-pad-1);
+  });
+}
+
+function handleResult(data) {
+  const ok = data.ok;
+  drawBoxes(data.boxes || []);
+
+  stats.total++; if (ok) stats.ok++; else stats.fail++;
+  document.getElementById('sTotal').textContent = stats.total;
+  document.getElementById('sOk').textContent = stats.ok;
+  document.getElementById('sFail').textContent = stats.fail;
+  document.getElementById('sPct').textContent = Math.round((stats.ok/stats.total)*100)+'%';
+
+  // result panel
+  const big = document.getElementById('resBig');
+  big.className = 'res-big ' + (ok?'ok':'fail');
+  big.innerHTML = `
+    <div class="res-emoji">${ok?'✅':'❌'}</div>
+    <div class="res-lbl ${ok?'ok':'fail'}">${ok?'PASS':'FAIL'}</div>
+    <div class="res-sub">${ok?'All bolts present':'Missing bolt!'}</div>
+  `;
+  document.getElementById('rExpected').textContent = data.expected;
+  document.getElementById('rFound').textContent = data.detected;
+  document.getElementById('rFound').style.color = ok ? 'var(--green)' : 'var(--red)';
+
+  // banner
+  const banner = document.getElementById('banner');
+  banner.className = 'banner show ' + (ok?'ok':'fail');
+  document.getElementById('bannerIcon').textContent = ok?'✅':'❌';
+  document.getElementById('bannerText').textContent = ok
+    ? `All Bolts Present (${data.detected}/${data.expected})`
+    : `Missing! Found ${data.detected}/${data.expected}`;
+
+  document.getElementById('hudFound').textContent = data.detected;
+
+  // log
+  history.unshift({ ok, detected:data.detected, expected:data.expected, time:new Date().toLocaleTimeString() });
+  const list = document.getElementById('histList');
+  list.innerHTML = history.slice(0,20).map(h=>`
+    <div class="hi">
+      <div class="hd ${h.ok?'ok':'fail'}"></div>
+      <span style="flex:1;color:var(--text)">${h.ok?'✅':'❌'} ${h.detected}/${h.expected} bolts</span>
+      <span style="color:var(--muted);font-size:0.6rem">${h.time}</span>
+    </div>
+  `).join('');
+}
+
+function updateFps() {
+  const now = Date.now();
+  const fps = Math.round(frameCount*1000/(now-lastFpsT));
+  document.getElementById('fpsBadge').textContent = fps + ' FPS';
+  frameCount=0; lastFpsT=now;
+}
+
+init();
+</script>
+</body>
+</html>

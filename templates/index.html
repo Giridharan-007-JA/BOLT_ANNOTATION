@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BoltVision — Industrial Inspection</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080c14;
+    --surface: #0e1520;
+    --border: #1e2d45;
+    --accent: #00d4ff;
+    --accent2: #ff6b35;
+    --green: #00ff88;
+    --text: #e2eaf7;
+    --muted: #4a6080;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+  }
+  /* grid bg */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+  }
+  /* glow orbs */
+  .orb1 {
+    position: fixed; width: 600px; height: 600px;
+    background: radial-gradient(circle, rgba(0,212,255,0.06) 0%, transparent 70%);
+    top: -200px; left: -200px; pointer-events: none;
+  }
+  .orb2 {
+    position: fixed; width: 400px; height: 400px;
+    background: radial-gradient(circle, rgba(255,107,53,0.05) 0%, transparent 70%);
+    bottom: -100px; right: -100px; pointer-events: none;
+  }
+
+  .hero {
+    text-align: center;
+    z-index: 1;
+    animation: fadeUp 0.8s ease both;
+  }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(30px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .logo {
+    display: flex; align-items: center; justify-content: center;
+    gap: 12px; margin-bottom: 16px;
+  }
+  .logo-icon {
+    width: 48px; height: 48px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px;
+    box-shadow: 0 0 30px rgba(0,212,255,0.3);
+  }
+  .logo-text {
+    font-family: 'Syne', sans-serif;
+    font-size: 1cm;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    background: linear-gradient(135deg, var(--accent), #fff);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .subtitle {
+    color: var(--muted);
+    font-size: 0.85rem;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-bottom: 60px;
+  }
+
+  .cards {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px 28px;
+    width: 240px;
+    cursor: pointer;
+    text-decoration: none;
+    color: inherit;
+    transition: all 0.3s ease;
+    position: relative;
+    overflow: hidden;
+    animation: fadeUp 0.8s ease both;
+  }
+  .card:nth-child(1) { animation-delay: 0.1s; }
+  .card:nth-child(2) { animation-delay: 0.2s; }
+
+  .card::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: linear-gradient(135deg, rgba(0,212,255,0.05), transparent);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .card:hover::before { opacity: 1; }
+  .card:hover {
+    border-color: var(--accent);
+    transform: translateY(-4px);
+    box-shadow: 0 20px 40px rgba(0,212,255,0.1);
+  }
+  .card:nth-child(2):hover {
+    border-color: var(--accent2);
+    box-shadow: 0 20px 40px rgba(255,107,53,0.1);
+  }
+
+  .card-icon { font-size: 2.5rem; margin-bottom: 16px; }
+  .card-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.2rem;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .card-desc { font-size: 0.75rem; color: var(--muted); line-height: 1.6; }
+
+  .card-badge {
+    position: absolute;
+    top: 16px; right: 16px;
+    font-size: 0.65rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 20px;
+  }
+  .badge-annotate {
+    background: rgba(0,212,255,0.1);
+    color: var(--accent);
+    border: 1px solid rgba(0,212,255,0.2);
+  }
+  .badge-detect {
+    background: rgba(255,107,53,0.1);
+    color: var(--accent2);
+    border: 1px solid rgba(255,107,53,0.2);
+  }
+
+  .status-bar {
+    position: fixed; bottom: 30px;
+    font-size: 0.7rem;
+    color: var(--muted);
+    letter-spacing: 2px;
+    display: flex; gap: 20px;
+    align-items: center;
+  }
+  .status-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+    display: inline-block;
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+</style>
+</head>
+<body>
+
+<div class="orb1"></div>
+<div class="orb2"></div>
+
+<div class="hero">
+  <div class="logo">
+    
+    <span class="logo-text" >MECHANICAL COMPONENT INSPECTION AI </span>
+  </div>
+  
+
+  <div class="cards">
+    <a href="/annotate" class="card">
+      <span class="card-badge badge-annotate">TOOL</span>
+      <div class="card-icon">🎯</div>
+      <div class="card-title">Annotation Studio</div>
+      <div class="card-desc">Draw bounding boxes, label machines, and save reference counts to database.</div>
+    </a>
+    <a href="/detect-page" class="card">
+      <span class="card-badge badge-detect">LIVE</span>
+      <div class="card-icon">🔍</div>
+      <div class="card-title">Bolt Detection</div>
+      <div class="card-desc">Upload an image and instantly verify if all bolts are present for the machine.</div>
+    </a>
+    <a href="/live" class="card" style="animation-delay:0.3s">
+      <span class="card-badge" style="background:rgba(0,255,136,0.1);color:#00ff88;border:1px solid rgba(0,255,136,0.2)">CAMERA</span>
+      <div class="card-icon">📷</div>
+      <div class="card-title">Live Camera</div>
+      <div class="card-desc">Real-time bolt inspection using your webcam with continuous YOLO detection.</div>
+    </a>
+  </div>
+</div>
+
+<div class="status-bar">
+  <span><span class="status-dot"></span> SYSTEM ONLINE</span>
+  
+</div>
+
+</body>
+</html>
